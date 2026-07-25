@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\ReservationController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Middleware\IdempotencyMiddleware;
 
 Route::prefix('inventory')->group(function () {
 
     // POST routes — تحتاج X-Idempotency-Key
-    Route::middleware(\App\Http\Middleware\IdempotencyMiddleware::class)->group(function () {
+    Route::middleware(IdempotencyMiddleware::class)->group(function () {
         Route::post('/add-stock', [InventoryController::class, 'addStock']);
         Route::post('/transfer', [InventoryController::class, 'transfer']);
     });
@@ -15,3 +17,9 @@ Route::prefix('inventory')->group(function () {
     Route::get('/product/{productId}', [InventoryController::class, 'byProduct']);
     Route::get('/warehouse/{warehouseId}', [InventoryController::class, 'byWarehouse']);
 });
+
+Route::prefix('reservations')
+    ->middleware(IdempotencyMiddleware::class)
+    ->group(function () {
+        Route::post('/', [ReservationController::class, 'store']);
+    });

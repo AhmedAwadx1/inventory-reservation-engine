@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
             WarehouseSeeder::class,
             ProductSeeder::class,
             InventorySeeder::class,
+            OrderSeeder::class,
         ]);
     }
 }
