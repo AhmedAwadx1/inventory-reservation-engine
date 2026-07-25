@@ -2,6 +2,12 @@
 
 A robust inventory management and reservation system built with **Laravel 12**, designed to handle the complete order fulfillment lifecycle — from stock management to delivery confirmation.
 
+## 📊 Database Schema
+
+[![DB Diagram](https://img.shields.io/badge/DB_Diagram-View_Schema-blue?style=for-the-badge)](https://dbdiagram.io/d/Inventory-Reservation-Engine-6a64a58ec3a90dd98db3ea0a)
+
+> Schema source file: [`schema.dbml`](schema.dbml)
+
 ## 🏗️ Architecture
 
 ```

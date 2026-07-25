@@ -1,0 +1,180 @@
+// Inventory Reservation Engine - Database Schema
+// https://dbdiagram.io/
+
+Table products {
+  id bigint [pk, increment]
+  uuid varchar [unique, not null]
+  name varchar [not null]
+  sku varchar [unique, not null]
+  description text
+  reservation_ttl_minutes int [not null, default: 30]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp
+}
+
+Table warehouses {
+  id bigint [pk, increment]
+  uuid varchar [unique, not null]
+  name varchar [not null]
+  code varchar [unique, not null]
+  address varchar
+  is_active boolean [not null, default: true]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp
+}
+
+Table inventory {
+  id bigint [pk, increment]
+  product_id bigint [not null, ref: > products.id]
+  warehouse_id bigint [not null, ref: > warehouses.id]
+  quantity_available int [not null, default: 0, note: 'Stock ready for sale']
+  quantity_reserved int [not null, default: 0, note: 'Held for orders']
+  quantity_picked int [not null, default: 0, note: 'Picked for shipment']
+  quantity_packed int [not null, default: 0, note: 'Packed and ready']
+  quantity_shipped int [not null, default: 0, note: 'In transit']
+  quantity_delivered int [not null, default: 0, note: 'Delivered to customer']
+  version int [not null, default: 1, note: 'Optimistic locking']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (product_id, warehouse_id) [unique]
+  }
+}
+
+Table orders {
+  id bigint [pk, increment]
+  uuid varchar [unique, not null]
+  order_number varchar [unique, not null]
+  user_id bigint [ref: > users.id]
+  status tinyint [not null, default: 1, note: '1=Pending 2=Processing 3=Shipped 4=Delivered 5=Cancelled']
+  notes text
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp
+
+  indexes {
+    status
+  }
+}
+
+Table order_items {
+  id bigint [pk, increment]
+  order_id bigint [not null, ref: > orders.id]
+  product_id bigint [not null, ref: > products.id]
+  warehouse_id bigint [not null, ref: > warehouses.id]
+  quantity_ordered int [not null]
+  quantity_reserved int [not null, default: 0]
+  quantity_shipped int [not null, default: 0]
+  quantity_delivered int [not null, default: 0]
+  status tinyint [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (order_id, status)
+  }
+}
+
+Table reservations {
+  id bigint [pk, increment]
+  uuid varchar [unique, not null]
+  idempotency_key varchar [unique, not null]
+  order_id bigint [not null, ref: > orders.id]
+  order_item_id bigint [not null, ref: > order_items.id]
+  product_id bigint [not null, ref: > products.id]
+  warehouse_id bigint [not null, ref: > warehouses.id]
+  quantity int [not null]
+  status tinyint [not null, default: 1, note: '1=Active 2=Released 3=Consumed 4=Expired']
+  expires_at timestamp
+  released_at timestamp
+  consumed_at timestamp
+  released_reason varchar
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (status, expires_at)
+    (order_id, status)
+    (product_id, warehouse_id, status)
+  }
+}
+
+Table shipments {
+  id bigint [pk, increment]
+  uuid varchar [unique, not null]
+  order_id bigint [not null, ref: > orders.id]
+  warehouse_id bigint [not null, ref: > warehouses.id]
+  tracking_number varchar
+  carrier varchar
+  status tinyint [not null, default: 1, note: '1=Pending 2=Processing 3=Shipped 4=Delivered 5=Failed']
+  provider_reference varchar [unique]
+  attempt_count int [not null, default: 0]
+  shipped_at timestamp
+  delivered_at timestamp
+  failure_reason text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    status
+  }
+}
+
+Table shipment_items {
+  id bigint [pk, increment]
+  shipment_id bigint [not null, ref: > shipments.id]
+  order_item_id bigint [not null, ref: > order_items.id]
+  product_id bigint [not null, ref: > products.id]
+  quantity int [not null]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table inventory_movements {
+  id bigint [pk, increment]
+  uuid varchar [unique, not null]
+  idempotency_key varchar [not null]
+  product_id bigint [not null, ref: > products.id]
+  warehouse_id bigint [not null, ref: > warehouses.id]
+  reservation_id bigint [ref: > reservations.id]
+  shipment_id bigint [ref: > shipments.id]
+  order_id bigint [ref: > orders.id]
+  type tinyint [not null, note: '1=StockIn 2=Reserve 3=Release 4=Pick 5=Pack 6=Ship 7=Deliver 8=TransferOut 9=TransferIn 10=Adjust 11=ExpireRelease']
+  from_bucket tinyint [not null, note: '0=External 1=Available 2=Reserved 3=Picked 4=Packed 5=Shipped 6=Delivered']
+  to_bucket tinyint [not null, note: '0=External 1=Available 2=Reserved 3=Picked 4=Packed 5=Shipped 6=Delivered']
+  quantity int [not null]
+  reason text
+  metadata json
+  created_at timestamp
+
+  indexes {
+    (product_id, warehouse_id, created_at)
+    type
+    (idempotency_key, type) [unique]
+  }
+}
+
+Table webhook_logs {
+  id bigint [pk, increment]
+  provider varchar [not null]
+  event_id varchar [unique, not null]
+  event_type varchar [not null]
+  payload json [not null]
+  status tinyint [not null, default: 1, note: '1=Received 2=Processed 3=Failed']
+  error_message text
+  processed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table users {
+  id bigint [pk, increment]
+  name varchar [not null]
+  email varchar [unique, not null]
+  password varchar [not null]
+  created_at timestamp
+  updated_at timestamp
+}
