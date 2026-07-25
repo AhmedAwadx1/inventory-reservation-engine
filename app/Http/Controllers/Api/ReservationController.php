@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CreateReservationRequest;
+use App\Http\Requests\ReleaseReservationRequest;
 use App\Http\Resources\ReservationResource;
 use App\DTOs\Reservation\CreateReservationDTO;
 use App\Services\Reservation\ReservationService;
@@ -45,5 +46,24 @@ class ReservationController extends Controller
             'quantity_reserved'     => $result->quantityReserved,
             'quantity_unfulfilled'  => $result->quantityUnfulfilled,
         ], 201);
+    }
+
+    /**
+     * POST /api/reservations/{uuid}/release
+     */
+    public function release(string $uuid, ReleaseReservationRequest $request): JsonResponse
+    {
+        try {
+            $reservation = $this->reservationService->release(
+                $uuid,
+                $request->validated()['quantity'] ?? null
+            );
+            return response()->json([
+                'message' => __('messages.reservation_released'),
+                'data'    => new ReservationResource($reservation),
+            ]);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
     }
 }
