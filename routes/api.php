@@ -18,8 +18,12 @@ Route::prefix('inventory')->group(function () {
     Route::get('/warehouse/{warehouseId}', [InventoryController::class, 'byWarehouse']);
 });
 
-Route::prefix('reservations')
-    ->middleware(IdempotencyMiddleware::class)
-    ->group(function () {
+Route::prefix('reservations')->group(function () {
+    // POST — تحتاج idempotency
+    Route::middleware(IdempotencyMiddleware::class)->group(function () {
         Route::post('/', [ReservationController::class, 'store']);
     });
+
+    // POST release — مش محتاجة idempotency (الـ UUID + status check كفاية)
+    Route::post('/{uuid}/release', [ReservationController::class, 'release']);
+});
