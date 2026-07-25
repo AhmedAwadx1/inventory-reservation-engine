@@ -26,5 +26,6 @@ class RepositoryServiceProvider extends ServiceProvider
         $this->app->bind(ShipmentRepositoryInterface::class, ShipmentRepository::class);
         $this->app->bind(OrderRepositoryInterface::class, OrderRepository::class);
         $this->app->bind(WebhookLogRepositoryInterface::class, WebhookLogRepository::class);
+        $this->app->bind(\App\Contracts\ShippingProviderInterface::class, \App\Services\Shipping\MockShippingProvider::class);
     }
 }

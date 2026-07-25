@@ -2,12 +2,11 @@
 
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\ReservationController;
+use App\Http\Controllers\Api\ShipmentController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Middleware\IdempotencyMiddleware;
 
 Route::prefix('inventory')->group(function () {
-
-    // POST routes — تحتاج X-Idempotency-Key
     Route::middleware(IdempotencyMiddleware::class)->group(function () {
         Route::post('/add-stock', [InventoryController::class, 'addStock']);
         Route::post('/transfer', [InventoryController::class, 'transfer']);
@@ -19,11 +18,15 @@ Route::prefix('inventory')->group(function () {
 });
 
 Route::prefix('reservations')->group(function () {
-    // POST — تحتاج idempotency
     Route::middleware(IdempotencyMiddleware::class)->group(function () {
         Route::post('/', [ReservationController::class, 'store']);
     });
-
-    // POST release — مش محتاجة idempotency (الـ UUID + status check كفاية)
     Route::post('/{uuid}/release', [ReservationController::class, 'release']);
+});
+
+Route::prefix('shipments')->group(function () {
+    Route::middleware(IdempotencyMiddleware::class)->group(function () {
+        Route::post('/', [ShipmentController::class, 'store']);
+    });
+    Route::post('/{uuid}/process', [ShipmentController::class, 'process']);
 });
