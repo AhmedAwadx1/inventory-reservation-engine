@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\ShipmentController;
+use App\Http\Controllers\Api\WebhookController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Middleware\IdempotencyMiddleware;
 
@@ -29,4 +30,8 @@ Route::prefix('shipments')->group(function () {
         Route::post('/', [ShipmentController::class, 'store']);
     });
     Route::post('/{uuid}/process', [ShipmentController::class, 'process']);
+});
+
+Route::prefix('webhooks')->group(function () {
+    Route::post('/delivery', [WebhookController::class, 'delivery']);
 });
