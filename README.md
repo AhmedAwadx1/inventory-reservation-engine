@@ -1,63 +1,254 @@
-<<<<<<< HEAD
-# inventory-reservation-engine
-StockFlow is a Laravel-based Inventory Reservation Engine designed for ERP and warehouse management systems. It provides safe inventory reservations, shipment processing, inventory movements, and concurrency control while ensuring inventory consistency under retries, duplicate events, and concurrent operations.
-=======
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Inventory Reservation Engine
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A robust inventory management and reservation system built with **Laravel 12**, designed to handle the complete order fulfillment lifecycle — from stock management to delivery confirmation.
 
-## About Laravel
+## 🏗️ Architecture
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```
+Controller → FormRequest → Service → Repository → Model
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+- **Controllers**: Handle HTTP requests and responses
+- **FormRequests**: Validate incoming data
+- **Services**: Business logic layer
+- **Repositories**: Data access layer (Interface-bound via Service Provider)
+- **Models**: Eloquent ORM with enums and relationships
 
-## Contributing
+## 📦 Features
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| Feature | Description |
+|---------|-------------|
+| **Add Stock** | Add inventory to any warehouse |
+| **Transfer Stock** | Move stock between warehouses |
+| **Reserve Inventory** | Reserve stock for orders (with expiry) |
+| **Release Reservation** | Partial or full release of reserved stock |
+| **Create Shipment** | Pick reserved items for shipment |
+| **Process Shipment** | Pack → Ship via shipping provider |
+| **Delivery Webhook** | Receive delivery confirmation from carriers |
+| **Expire Reservations** | Auto-release expired reservations (cron) |
+| **Process Pending Shipments** | Auto-process pending shipments (cron) |
 
-## Code of Conduct
+## 🔄 Inventory Bucket Flow
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```
+┌───────────┐    Reserve     ┌──────────┐    Pick      ┌────────┐
+│ AVAILABLE ├───────────────►│ RESERVED ├──────────────►│ PICKED │
+│           │◄───────────────┤          │               │        │
+└───────────┘    Release     └──────────┘               └───┬────┘
+                                                            │ Pack
+                                                        ┌───▼────┐
+                                                        │ PACKED │
+                                                        └───┬────┘
+                                                            │ Ship
+                                                        ┌───▼─────┐
+                                                        │ SHIPPED │
+                                                        └───┬─────┘
+                                                            │ Deliver
+                                                       ┌────▼──────┐
+                                                       │ DELIVERED │
+                                                       └───────────┘
+```
 
-## Security Vulnerabilities
+## 🔑 Idempotency
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+All write operations use **idempotency keys** to prevent duplicate processing:
 
-## License
+### How It Works
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
->>>>>>> eae6ada (Initial commit: Laravel 13 project setup)
+1. Client sends `X-Idempotency-Key` header with POST requests
+2. `IdempotencyMiddleware` checks if this key was already processed
+3. If duplicate → returns cached response (no side effects)
+4. If new → processes request and caches the response
+
+### Where It's Used
+
+| Endpoint | Idempotency Method |
+|----------|-------------------|
+| `POST /api/inventory/add-stock` | `X-Idempotency-Key` header |
+| `POST /api/inventory/transfer` | `X-Idempotency-Key` header |
+| `POST /api/reservations` | `X-Idempotency-Key` header |
+| `POST /api/reservations/{uuid}/release` | UUID + status check (natural idempotency) |
+| `POST /api/shipments` | `X-Idempotency-Key` header |
+| `POST /api/shipments/{uuid}/process` | UUID + status check (natural idempotency) |
+| `POST /api/webhooks/delivery` | `event_id` uniqueness in `webhook_logs` |
+
+### Internal Idempotency
+
+Inventory movements use composite idempotency keys to prevent duplicate bucket operations:
+
+```
+pick:{shipment_uuid}:item:{order_item_id}
+pack:{shipment_uuid}:item:{shipment_item_id}
+ship:{shipment_uuid}:item:{shipment_item_id}
+deliver:{shipment_uuid}:item:{shipment_item_id}
+expire:{reservation_uuid}
+```
+
+## 🌿 Git Flow
+
+```
+main ← production-ready code
+  └── develop ← integration branch
+        ├── feature/add-stock
+        ├── feature/transfer-stock
+        ├── feature/reserve-inventory
+        ├── feature/release-reservation
+        ├── feature/create-shipment
+        ├── feature/process-shipment
+        ├── feature/delivery-webhook
+        ├── feature/jobs-commands
+        ├── feature/tests
+        └── fix/reservation-and-release
+```
+
+### Branch Naming
+
+| Type | Pattern | Example |
+|------|---------|---------|
+| Feature | `feature/{name}` | `feature/create-shipment` |
+| Bugfix | `fix/{name}` | `fix/reservation-and-release` |
+| Hotfix | `hotfix/{name}` | `hotfix/critical-bug` |
+
+### Workflow
+
+1. Create feature branch from `develop`
+2. Implement and test
+3. Merge into `develop`
+4. When stable → merge `develop` into `main`
+
+## 📡 API Endpoints
+
+### Inventory
+
+```
+POST   /api/inventory/add-stock              # Add stock (X-Idempotency-Key required)
+POST   /api/inventory/transfer               # Transfer between warehouses
+GET    /api/inventory/products               # List all products with inventory
+GET    /api/inventory/warehouses             # List all warehouses with inventory
+GET    /api/inventory/product/{id}           # Inventory by product
+GET    /api/inventory/warehouse/{id}         # Inventory by warehouse
+```
+
+### Reservations
+
+```
+POST   /api/reservations                     # Reserve inventory for order
+POST   /api/reservations/{uuid}/release      # Release reservation (partial/full)
+```
+
+### Shipments
+
+```
+POST   /api/shipments                        # Create shipment (pick items)
+POST   /api/shipments/{uuid}/process         # Process shipment (pack → ship)
+```
+
+### Webhooks
+
+```
+POST   /api/webhooks/delivery                # Delivery confirmation from carrier
+```
+
+## ⏰ Scheduled Tasks
+
+| Command | Schedule | Description |
+|---------|----------|-------------|
+| `reservations:expire` | Every 10 minutes | Releases expired reservations back to available |
+| `shipments:process` | Every 15 minutes | Processes pending shipments |
+
+### Setup Cron (Production)
+
+```bash
+* * * * * cd /path-to-project && php artisan schedule:run >> /dev/null 2>&1
+```
+
+## 🧪 Testing
+
+```bash
+# Run all tests
+php artisan test
+
+# Run specific test
+php artisan test --filter=ReservationTest
+```
+
+### Test Coverage
+
+| Test | Assertions |
+|------|-----------|
+| AddStockTest | Create, increment, idempotency |
+| TransferStockTest | Stock movement between warehouses |
+| ReservationTest | Reserve, partial release, full release, idempotency |
+| ShipmentTest | Create shipment, process shipment |
+| WebhookTest | Delivery webhook, duplicate prevention |
+| ExpireReservationTest | Cron expiration of reservations |
+
+**Total: 15 tests, 37 assertions**
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- PHP 8.2+
+- Composer
+- MySQL 8.0+
+
+### Installation
+
+```bash
+git clone https://github.com/AhmedAwadx1/inventory-reservation-engine.git
+cd inventory-reservation-engine
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
+```
+
+### Seed Data
+
+The seeder creates:
+- **3 Warehouses**: Cairo, Alexandria, Assiut
+- **4 Products**: Laptop, Monitor, Keyboard, Mouse
+- **Inventory**: Stock distributed across warehouses
+- **3 Orders**: With order items for testing
+
+## 📂 Project Structure
+
+```
+app/
+├── Console/Commands/          # Artisan commands
+├── Contracts/
+│   ├── Repositories/          # Repository interfaces
+│   └── ShippingProviderInterface.php
+├── DTOs/                      # Data Transfer Objects
+├── Enums/                     # Status enums with labels
+├── Exceptions/                # Custom exceptions
+├── Http/
+│   ├── Controllers/Api/       # API controllers
+│   ├── Middleware/             # Idempotency middleware
+│   ├── Requests/              # Form requests (validation)
+│   └── Resources/             # API resources
+├── Jobs/                      # Queue jobs
+├── Models/                    # Eloquent models
+├── Providers/                 # Service providers
+├── Repositories/              # Repository implementations
+└── Services/
+    ├── Inventory/             # InventoryService
+    ├── Reservation/           # ReservationService
+    ├── Shipment/              # ShipmentService
+    ├── Shipping/              # MockShippingProvider
+    └── Webhook/               # WebhookService
+```
+
+## 🛡️ Key Design Decisions
+
+1. **Repository Pattern**: All database access goes through repository interfaces, making it easy to swap implementations
+2. **Bucket-based Inventory**: Stock moves through buckets (Available → Reserved → Picked → Packed → Shipped → Delivered) with full audit trail
+3. **Idempotency at Every Level**: From HTTP middleware to internal movement keys
+4. **Mock Shipping Provider**: Implements `ShippingProviderInterface` — swap with real provider (OTO, Aramex, etc.) by changing the binding
+5. **Event-driven Movements**: Every inventory change creates a movement record for audit
+
+## 📄 License
+
+This project is open-sourced software.
